@@ -861,6 +861,7 @@ impl<'a> Builder<'a> {
             | ExprX::Old(..)
             | ExprX::ForcePureAndNonProphetic(..)
             | ExprX::ResourceAssert(_)
+            | ExprX::ResourceSection(_)
             | ExprX::Nondeterministic => Maybe::Some(bb),
 
             ExprX::AssertAssume { .. }
