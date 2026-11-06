@@ -277,6 +277,7 @@ fn handle_autospec<'tcx>(
                 outer_ret: spec_ret_param,
                 item_kind: ItemKind::Function,
                 attrs: Arc::new(FunctionAttrsX {
+                    resource_contract: None,
                     inline: false,
                     broadcast_forall: false,
                     broadcast_forall_only: false,
@@ -1575,6 +1576,7 @@ fn make_attributes<'tcx>(
         );
     }
     let fattrs = FunctionAttrsX {
+        resource_contract: None,
         inline: vattrs.inline,
         no_auto_trigger: vattrs.no_auto_trigger,
         broadcast_forall: vattrs.broadcast_forall,
@@ -2593,6 +2595,11 @@ pub(crate) fn finish_function<'tcx>(
         vec![]
     };
 
+    let mut attrs = (*attrs).clone();
+    attrs.resource_contract = header
+        .resource_budget
+        .map(|budget| vir::resource_storage::ResourceContract::LexicalSlotsV5Expr { budget });
+    let attrs = Arc::new(attrs);
     let mut functionx = FunctionX {
         name,
         proxy,
