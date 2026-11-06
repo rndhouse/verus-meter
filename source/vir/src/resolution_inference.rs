@@ -860,6 +860,7 @@ impl<'a> Builder<'a> {
             | ExprX::AirStmt(..)
             | ExprX::Old(..)
             | ExprX::ForcePureAndNonProphetic(..)
+            | ExprX::ResourceAssert(_)
             | ExprX::Nondeterministic => Maybe::Some(bb),
 
             ExprX::AssertAssume { .. }
