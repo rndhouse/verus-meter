@@ -3316,6 +3316,7 @@ name = "verus_prettyplease"
 version = "0.0.0-2026-12-06-0432"
 dependencies = [
  "proc-macro2",
+ "quote",
  "verus_syn",
 ]
 
