@@ -52,3 +52,6 @@ pub mod nonzero;
 // This struct is a hack that exists purely to create
 // a rustdoc page dedicated to 'assume_specification' specs
 pub struct VstdSpecsForRustStdLib;
+
+#[cfg(feature = "std")]
+pub mod sync;
