@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "verus-meter/runtime",
     "air",
     "identify_ghost_code",
     "builtin",

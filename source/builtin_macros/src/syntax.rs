@@ -2248,6 +2248,7 @@ impl Visitor {
     }
 
     fn visit_items_prefilter(&mut self, items: &mut Vec<Item>) {
+        resource::runtime::expand(items);
         crate::contrib::contrib_preprocess_items(items);
         crate::syntax_trait::expand_extension_traits(self.erase_ghost.erase_all(), items);
 

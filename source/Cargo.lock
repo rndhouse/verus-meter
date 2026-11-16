@@ -3312,6 +3312,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "verus_meter_runtime"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "verus_prettyplease"
 version = "0.0.0-2026-12-06-0432"
 dependencies = [
