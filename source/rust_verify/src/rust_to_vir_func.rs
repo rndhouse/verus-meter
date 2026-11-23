@@ -278,6 +278,7 @@ fn handle_autospec<'tcx>(
                 item_kind: ItemKind::Function,
                 attrs: Arc::new(FunctionAttrsX {
                     resource_contract: None,
+                    resource_leaf: None,
                     inline: false,
                     broadcast_forall: false,
                     broadcast_forall_only: false,
@@ -1578,6 +1579,7 @@ fn make_attributes<'tcx>(
     }
     let fattrs = FunctionAttrsX {
         resource_contract: None,
+        resource_leaf: None,
         inline: vattrs.inline,
         no_auto_trigger: vattrs.no_auto_trigger,
         broadcast_forall: vattrs.broadcast_forall,
