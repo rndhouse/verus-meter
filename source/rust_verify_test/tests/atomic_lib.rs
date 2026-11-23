@@ -1162,3 +1162,6 @@ test_verify_one_file! {
         }
     } => Ok(())
 }
+
+#[path = "atomic_lib/holders.rs"]
+mod holders;
