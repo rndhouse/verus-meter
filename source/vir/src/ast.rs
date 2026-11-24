@@ -1697,6 +1697,8 @@ pub struct FunctionAttrsX {
     pub resource_contract: Option<crate::resource::memory::ResourceContract>,
     /// Present on a checked resource proof or an executable helper with a measured inline workspace.
     pub resource_body: Option<crate::resource::memory::synchronization::CheckedBody>,
+    /// Verified executable source retained only for reviewed parametric workspace measurements.
+    pub resource_template: Option<Arc<crate::resource::memory::synchronization::WorkspaceSource>>,
     /// Inline spec function for SMT
     pub inline: bool,
     /// Create a global axiom saying forall params, require ==> ensure
