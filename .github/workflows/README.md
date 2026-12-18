@@ -247,3 +247,27 @@ All workflows build and test Verus on:
 The general rule of thumb is that we lag one version behind the latest offered on Github.
 
 _Note_: when updating the OS versions used here, be sure to update the versions listed in the Support section of [INSTALL.md](../../INSTALL.md).
+
+## Verus Meter Linux release
+
+Pushing a tag matching `meter-v*` runs [meter-release.yml](meter-release.yml).
+Use a fresh tag on the reviewed commit. The workflow stages the x86-64 Linux
+distribution, checks a new Cargo consumer against the tagged Git revision,
+and uploads the ZIP and SHA-256 file as one Actions artifact. It has read-only
+repository access.
+
+Download the artifact from that tag's successful run and check it in an empty
+directory before publishing. Use the Rust version in the tagged
+[`rust-toolchain.toml`](../../rust-toolchain.toml), with its listed components.
+
+```sh
+gh run download "$RUN_ID" --repo rndhouse/verus-meter --name verus-meter-x86-linux
+sha256sum --check verus-meter-x86-linux.zip.sha256
+unzip -q verus-meter-x86-linux.zip
+./verus-x86-linux/verus --version --output-json
+./verus-x86-linux/verus verus-x86-linux/buffer_collection.rs
+```
+
+Confirm the reported commit matches the tag. Attach the unchanged ZIP and
+checksum to a GitHub release for that tag. Include the required Rust version,
+platform, commit and scope of the memory guarantees in the release notes.
