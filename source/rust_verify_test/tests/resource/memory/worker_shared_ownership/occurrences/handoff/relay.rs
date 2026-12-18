@@ -90,6 +90,7 @@ fn collecting_a_relay_selects_its_own_capture_from_two_visits() {
     // The last pushed relay holds the older allocation. Its original peer
     // still owns it. The newer allocation is now held solely by the other relay.
     let finish = r#"
+        assert(handles.len() == 2 && peers.len() == 2);
         let mut relays = Vec::with_capacity(2);
         let newer = handles.pop().unwrap().join().unwrap();
         relays.push(std::thread::spawn(move || drop(newer)));

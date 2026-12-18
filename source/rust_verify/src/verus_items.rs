@@ -1068,6 +1068,21 @@ pub(crate) fn get_rust_item<'tcx>(tcx: TyCtxt<'tcx>, def_id: DefId) -> Option<Ru
     if let Some(item) = get_rust_int_intrinsic(tcx, def_id) {
         return Some(RustItem::IntIntrinsic(item));
     }
+    // Only recognize native thread and poison types in the actual standard
+    // library. Like the join-handle lookup, anchor its identity to Mutex.
+    if tcx.crate_name(def_id.krate).as_str() == "std"
+        && tcx
+            .get_diagnostic_item(rustc_span::Symbol::intern("Mutex"))
+            .is_some_and(|mutex| mutex.krate == def_id.krate)
+    {
+        return match def_id_to_stable_rust_path(tcx, def_id).as_deref() {
+            Some("std::thread::functions::spawn") => Some(RustItem::ThreadSpawn),
+            Some("std::thread::join_handle::JoinHandle") => Some(RustItem::ThreadJoinHandle),
+            Some("std::sync::poison::PoisonError") => Some(RustItem::PoisonError),
+            Some("std::sync::poison::TryLockError") => Some(RustItem::TryLockError),
+            _ => None,
+        };
+    }
     // All the paths recognized by get_rust_item_str are in core or alloc.
     // Since the paths are based on crate names, which aren't unique,
     // make sure the item is actually defined in the real core or alloc crate
@@ -1091,18 +1106,6 @@ pub(crate) fn get_rust_item_str(rust_path: Option<&str>) -> Option<RustItem> {
     // and they may get changed without us noticing, so we are using paths instead
     if rust_path == Some("core::cmp::Eq") {
         return Some(RustItem::Eq);
-    }
-    if rust_path == Some("std::thread::functions::spawn") {
-        return Some(RustItem::ThreadSpawn);
-    }
-    if rust_path == Some("std::thread::join_handle::JoinHandle") {
-        return Some(RustItem::ThreadJoinHandle);
-    }
-    if rust_path == Some("std::sync::poison::PoisonError") {
-        return Some(RustItem::PoisonError);
-    }
-    if rust_path == Some("std::sync::poison::TryLockError") {
-        return Some(RustItem::TryLockError);
     }
     if rust_path == Some("alloc::rc::Rc") {
         return Some(RustItem::Rc);

@@ -156,11 +156,6 @@ pub(super) fn bind_leaf_workspaces(
     let mut record = |id| {
         reviewed.insert(Arc::new(FunX { path: ctxt.def_id_to_vir_path(id) }));
     };
-    if let Some(id) = tcx
-        .get_diagnostic_item(Symbol::intern("verus::vstd::invariant::spend_open_invariant_credit"))
-    {
-        record(id);
-    }
     for (name, methods) in [
         ("verus::vstd::atomic::PAtomicUsize", &["fetch_add", "fetch_sub"][..]),
         ("verus::vstd::atomic_ghost::AtomicBool", &["new"][..]),

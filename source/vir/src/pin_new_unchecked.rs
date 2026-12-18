@@ -99,12 +99,14 @@ impl<'a> Visitor<'a> {
         match rk.preliminary_kind {
             ReadKind::Move(_) | ReadKind::Unused => match self.info.read_kind_finals.get(&rk.id) {
                 Some(ReadKind::Move(_) | ReadKind::Unused) | None => true,
-                Some(ReadKind::Copy | ReadKind::ImmutBor)
+                Some(ReadKind::Copy | ReadKind::UnusedCopy | ReadKind::ImmutBor)
                 | Some(ReadKind::Spec | ReadKind::SpecAfterBorrow) => false,
             },
-            ReadKind::Copy | ReadKind::ImmutBor | ReadKind::Spec | ReadKind::SpecAfterBorrow => {
-                false
-            }
+            ReadKind::Copy
+            | ReadKind::UnusedCopy
+            | ReadKind::ImmutBor
+            | ReadKind::Spec
+            | ReadKind::SpecAfterBorrow => false,
         }
     }
 
@@ -269,6 +271,9 @@ impl<'a> AstVisitor<Walk, VirErr, NoScoper> for Visitor<'a> {
             | ExprX::RevealString(_)
             | ExprX::RevealByteString(_)
             | ExprX::Header(_)
+            | ExprX::ResourceAssert(_)
+            | ExprX::ResourceAssertCurrent(_)
+            | ExprX::ResourceSection(_)
             | ExprX::AssertAssume { .. }
             | ExprX::AssertAssumeUserDefinedTypeInvariant { .. }
             | ExprX::AssertBy { .. }

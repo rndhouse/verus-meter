@@ -768,6 +768,7 @@ pub fn inherit_default_bodies(
                 let Some(body) = &function.x.body else { continue };
                 let span = &body.span;
                 let call_target_attrs = crate::ast::CallTargetAttrs {
+                    resource_intrinsic: None,
                     autospec: crate::ast::AutospecUsage::Final,
                     const_var: false,
                     assume_external_allowed: false,

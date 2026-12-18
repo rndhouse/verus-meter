@@ -119,10 +119,14 @@ fn invariant_opening_preserves_runtime_storage_and_functional_checks() {
         "atomic_argument_before_erasure",
         r#"
         use vstd::invariant::*;
+        // Credits are now created in proof mode. The enclosing argument still
+        // executes and must charge its scratch space before the tracked transfer.
+        fn consume(Tracked(c): Tracked<OpenInvariantCredit>) resources peak(memory) <= 0 {}
         fn f() resources peak(memory) <= BUDGET {
-            spend_open_invariant_credit({
+            consume({
                 let scratch = [0u8; 41];
-                create_open_invariant_credit()
+                let tracked credit = create_open_invariant_credit();
+                Tracked(credit)
             });
         }
     "#,

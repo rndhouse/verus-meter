@@ -3,7 +3,7 @@
 //! Exclusion is supplied by a reviewed primitive contract or (eventually) a
 //! checked protocol certificate. It never releases allocation charges. This
 //! module transports existing payload charges when ownership crosses an actor boundary.
-//! The standard contract targets the pinned Rust 1.99.1 library and assumes its
+//! The standard contract targets the pinned Rust standard library and assumes its
 //! mutex/guard semantics and Rust ownership/Send checks. Acquire may block and
 //! poison outcomes retain guards; neither success nor a user invariant is assumed.
 

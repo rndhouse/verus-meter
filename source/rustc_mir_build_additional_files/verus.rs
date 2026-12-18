@@ -68,6 +68,8 @@ pub enum CallErasure {
 /// Information for a body (function or closure).
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct BodyErasure {
+    /// Whether this body survives proof erasure for executable closure accounting.
+    pub runtime: bool,
     pub erase_body: bool,
     pub ret_spec: bool,
     /// If erase_body, erase with TreeErase::EraseAbsolutely rather than IncludeBasicChecks
@@ -103,6 +105,10 @@ pub struct LocalInvariantBody {
 /// This is created after mode-checking and passed here via the VERUS_ERASURE_CTXT global.
 #[derive(Debug)]
 pub struct VerusErasureCtxt {
+    /// Executable variable uses, excluding tracked uses kept for lifetime checking.
+    pub runtime_locals: HashMap<HirId, bool>,
+    /// Executable variable declarations, excluding proof-only binders.
+    pub runtime_binders: HashMap<HirId, bool>,
     /// For a given var use, should we erase it?
     pub locals: HashMap<HirId, VarErasure>,
 
@@ -243,7 +249,8 @@ pub fn set_verus_erasure_ctxt(local_def_id: LocalDefId, erasure_ctxt: Arc<VerusE
     }
 }
 
-pub(crate) fn get_verus_erasure_ctxt_option(
+/// Mode information for an enclosing function after lifetime MIR construction.
+pub fn get_verus_erasure_ctxt_option(
     local_def_id: LocalDefId,
 ) -> Option<Arc<VerusErasureCtxt>> {
     match &*VERUS_ERASURE_CTXT.read().unwrap() {

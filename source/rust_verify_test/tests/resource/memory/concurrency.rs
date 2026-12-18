@@ -888,6 +888,25 @@ fn proof_only_capture_fields_occupy_no_executable_storage() {
 }
 
 #[test]
+fn disjoint_proof_fields_do_not_expand_executable_captures() {
+    exact_peak(
+        "disjoint_proof_capture",
+        r#"
+        struct Pair { left: u64, right: u64 }
+        fn f() resources peak(memory) <= BUDGET {
+            let pair = Pair { left: 3, right: 7 };
+            let read = move || {
+                proof { let ghost both = pair.left + pair.right; }
+                pair.right
+            };
+            drop(read);
+        }
+    "#,
+        32,
+    );
+}
+
+#[test]
 fn shared_and_worker_handles_have_source_sizes() {
     verifies(
         "concurrent_sizes",

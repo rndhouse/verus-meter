@@ -289,6 +289,7 @@ fn clone_add_post_condition<'tcx>(
             Arc::new(typ_args),
             Arc::new(vec![]),
             CallTargetAttrs {
+                resource_intrinsic: None,
                 autospec: AutospecUsage::Final,
                 const_var: false,
                 assume_external_allowed: false,
@@ -402,6 +403,7 @@ fn strictly_cloned_call(e1: &Expr, e2: &Expr, typ: Typ, impl_paths: ImplPaths) -
         Arc::new(vec![typ]),
         impl_paths,
         CallTargetAttrs {
+            resource_intrinsic: None,
             autospec: AutospecUsage::Final,
             const_var: false,
             assume_external_allowed: false,
@@ -476,6 +478,9 @@ fn mk_spec_function_stub(
             decreases_len: 0,
             item_kind: ItemKind::Function,
             attrs: Arc::new(FunctionAttrsX {
+                resource_contract: None,
+                resource_body: None,
+                resource_template: None,
                 inline: false,
                 broadcast_forall: false,
                 broadcast_forall_only: false,

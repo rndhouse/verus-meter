@@ -13,7 +13,7 @@ use std::sync::Arc;
 /// The compiler-resolved dispatch and proof observations of one lowered for.
 #[derive(Clone)]
 pub(super) struct ForLoop {
-    /// Native wrapper binding, moved by the macro's irrefutable match.
+    /// Native wrapper binding initialized from the iterator in the match arm.
     pub(super) receiver: VarIdent,
     /// Actual wrapper index used by its already verified next contract.
     pub(super) position: Expr,
@@ -37,7 +37,7 @@ pub(super) struct ForLoop {
     selected: Expr,
 }
 
-/// Turn the wrapper's irrefutable match into the equivalent lexical binding.
+/// Turn the iterator's irrefutable match into the equivalent lexical binding.
 /// Existing variables retain their modes; executable initialization and the
 /// loop-isolation boundary are preserved. No source loop is lowered again.
 pub(super) fn prepare(
@@ -113,14 +113,11 @@ pub(super) fn prepare(
             }
             let expr = self.visit_expr_rec(original)?;
             let ExprX::Match(source, arms, _) = &expr.x else { return Ok(expr.clone()) };
-            if iterators::kind(&source.typ) != Some(iterators::Kind::Wrapper) {
-                return Ok(expr.clone());
-            }
             let [arm] = arms.as_slice() else { return Ok(expr.clone()) };
             let PatternX::Var(binding) = &arm.x.pattern.x else { return Ok(expr.clone()) };
             if binding.by_ref != ByRef::No
                 || !matches!(arm.x.guard.x, ExprX::Const(Constant::Bool(true)))
-                || !matches!(arm.x.body.x, ExprX::Loop { is_for_loop: true, .. })
+                || loop_wrapper(&arm.x.body, binding).is_none()
             {
                 return Ok(expr.clone());
             }
@@ -155,50 +152,64 @@ pub(super) fn strip(value: &Expr) -> &Expr {
     }
 }
 
-/// The header destinations introduced by the macro for a collection loop.
-/// Match the connected compiler-resolved calls under the isolation boundary.
-/// The source expression is still evaluated normally into the first destination.
-fn collection_header(block: &Expr) -> Option<[Option<VarIdent>; 3]> {
-    let ExprX::Block(statements, _) = &block.x else { return None };
-    let [source, iterator, wrapper, ..] = statements.as_slice() else { return None };
-    fn declaration(stmt: &Stmt) -> Option<(&PatternBinding, &Place)> {
-        let StmtX::Decl { pattern, init: Some(init), .. } = &stmt.x else { return None };
-        let PatternX::Var(binding) = &pattern.x else { return None };
-        Some((binding, init))
+/// The macro matches on `into_iter(source)` so temporaries in the source live
+/// through the loop. The arm constructs the wrapper from that exact binding.
+fn loop_wrapper<'a>(body: &'a Expr, iterator: &PatternBinding) -> Option<&'a PatternBinding> {
+    let ExprX::Block(statements, Some(tail)) = &body.x else { return None };
+    if !matches!(tail.x, ExprX::Loop { is_for_loop: true, .. }) {
+        return None;
     }
-    fn takes(init: &Place, op: ResourceIntrinsic, binding: &PatternBinding) -> bool {
-        let PlaceX::Temporary(expr) = &init.x else { return false };
-        let ExprX::Call { target: CallTarget::Fun(_, _, _, _, attrs), args, .. } = &strip(expr).x
-        else {
-            return false;
-        };
-        attrs.resource_intrinsic == Some(op)
-            && matches!(args.as_slice(), [arg] if iterators::receiver(arg).as_ref() == Some(&binding.name))
-    }
-    let (source, _) = declaration(source)?;
-    let (iterator, into) = declaration(iterator)?;
-    let (wrapper, wrap) = declaration(wrapper)?;
-    let kind = iterators::kind(&iterator.typ)?;
-    if !matches!(kind, iterators::Kind::Slice | iterators::Kind::Vector)
-        || iterators::wrapper_element_kind(&wrapper.typ) != Some(kind)
-        || !takes(into, ResourceIntrinsic::IteratorInto, source)
-        || !takes(wrap, ResourceIntrinsic::IteratorWrap, iterator)
+    let (wrapper, wrap) = declaration(statements.first()?)?;
+    let (call, arg) = iterator_call(wrap, ResourceIntrinsic::IteratorWrap)?;
+    if iterators::kind(&call.typ) != Some(iterators::Kind::Wrapper)
+        || iterators::receiver(arg).as_ref() != Some(&iterator.name)
     {
         return None;
     }
-    // The consuming loop still evaluates the original vector as an owner,
-    // including its handle before the transfer to the iterator.
-    Some([
-        (kind == iterators::Kind::Slice).then(|| source.name.clone()),
-        Some(iterator.name.clone()),
-        Some(wrapper.name.clone()),
-    ])
+    Some(wrapper)
+}
+
+fn declaration(stmt: &Stmt) -> Option<(&PatternBinding, &Place)> {
+    let StmtX::Decl { pattern, init: Some(init), els: None, .. } = &stmt.x else { return None };
+    let PatternX::Var(binding) = &pattern.x else { return None };
+    Some((binding, init))
+}
+
+fn iterator_call(init: &Place, op: ResourceIntrinsic) -> Option<(&Expr, &Expr)> {
+    let PlaceX::Temporary(expr) = &init.x else { return None };
+    let call = strip(expr);
+    let ExprX::Call { target: CallTarget::Fun(_, _, _, _, attrs), args, .. } = &call.x else {
+        return None;
+    };
+    let [arg] = args.as_slice() else { return None };
+    (attrs.resource_intrinsic == Some(op)).then_some((call, arg))
+}
+
+/// Only the generated iterator and wrapper are implicit slots. The original
+/// source is now the argument to into_iter, with no separate macro binding.
+fn loop_header(block: &Expr) -> Option<(&PatternBinding, &PatternBinding, &Expr)> {
+    let ExprX::Block(statements, _) = &block.x else { return None };
+    let (_, result) = declaration(statements.first()?)?;
+    let PlaceX::Temporary(value) = &result.x else { return None };
+    let ExprX::Block(bindings, Some(body)) = &value.x else { return None };
+    let [binding] = bindings.as_slice() else { return None };
+    let (iterator, init) = declaration(binding)?;
+    let (into, _) = iterator_call(init, ResourceIntrinsic::IteratorInto)?;
+    let wrapper = loop_wrapper(body, iterator)?;
+    Some((iterator, wrapper, into))
 }
 
 impl super::analysis::Analysis<'_> {
     pub(super) fn record_collection_loop_header(&mut self, block: &Expr) {
-        if let Some(slots) = collection_header(block) {
-            self.growth.implicit_collection_loop_slots.extend(slots.into_iter().flatten());
+        let Some((iterator, wrapper, into)) = loop_header(block) else { return };
+        self.growth.loop_inputs.insert(into.span.id);
+        if let Some(kind @ (iterators::Kind::Slice | iterators::Kind::Vector)) =
+            iterators::kind(&iterator.typ)
+            && iterators::wrapper_element_kind(&wrapper.typ) == Some(kind)
+        {
+            self.growth
+                .implicit_collection_loop_slots
+                .extend([iterator.name.clone(), wrapper.name.clone()]);
         }
     }
 }

@@ -337,11 +337,13 @@ impl Analysis<'_> {
         // evaluated view. Validate the input without creating a new slot.
         let implicit_advance =
             collection_next(expr) && self.growth.iterator_heads.contains_key(&expr.span.id);
-        let borrowed_input = op == IteratorInto
-            && kind(&expr.typ) == Some(Kind::Slice)
-            && receiver(source)
-                .is_some_and(|name| self.growth.implicit_collection_loop_slots.contains(&name));
-        if implicit_advance || borrowed_input {
+        // A generated identity conversion initializes the iterator slot directly.
+        // A borrowed collection view has no separate slot either.
+        let implicit_input = op == IteratorInto
+            && self.growth.loop_inputs.contains(&expr.span.id)
+            && (kind(&expr.typ) == Some(Kind::Slice)
+                || crate::ast_util::types_equal(&expr.typ, &source.typ));
+        if implicit_advance || implicit_input {
             self.initialize_expr(super::for_loops::strip(source))?;
         } else {
             // Earlier arguments remain live while later arguments execute.

@@ -227,38 +227,61 @@ pub(in super::super) fn restore_proof_bindings(
 /// Only an exact typed source projection becomes a view. Ancestors of a partial
 /// capture remain unavailable; they cannot silently resolve to a parent local.
 pub(super) fn body(body: &Expr, inputs: &[Input]) -> Result<Expr, VirErr> {
-    let find = |path: Option<paths::LocalPath>, typ: &Typ| {
-        inputs.iter().find(|input| {
-            path.as_ref() == Some(&input.source) && crate::ast_util::types_equal(typ, &input.typ)
-        })
-    };
-    crate::ast_visitor::map_expr_visitor_env(
-        body,
-        &mut air::scope_map::ScopeMap::new(),
-        &mut (),
-        &|_, _, value| {
-            if let Some(input) = find(paths::expr(value, &value.typ), &value.typ) {
-                // Places are rewritten below. This handles specification reads
-                // and scalar expressions that no longer contain a place node.
-                if matches!(value.x, ExprX::Var(_) | ExprX::UnaryOpr(UnaryOpr::Field(_), _)) {
-                    return Ok(SpannedTyped::new(
-                        &value.span,
-                        &value.typ,
-                        ExprX::Var(input.name.clone()),
-                    ));
-                }
-            }
-            Ok(value.clone())
-        },
-        &|_, _, statement| Ok(vec![statement.clone()]),
-        &|_, typ| Ok(typ.clone()),
-        &|_, _, place| {
-            Ok(if let Some(input) = find(paths::place(place, &place.typ), &place.typ) {
-                SpannedTyped::new(&place.span, &place.typ, PlaceX::Local(input.name.clone()))
-            } else {
-                place.clone()
+    use crate::ast_visitor::{AstVisitor, NoScoper, Rewrite};
+
+    struct Bind<'a>(&'a [Input]);
+
+    impl Bind<'_> {
+        fn find(&self, path: Option<paths::LocalPath>, typ: &Typ) -> Option<&Input> {
+            self.0.iter().find(|input| {
+                path.as_ref() == Some(&input.source)
+                    && crate::ast_util::types_equal(typ, &input.typ)
             })
-        },
-        &|_, _, pattern| Ok(pattern.clone()),
-    )
+        }
+    }
+
+    impl AstVisitor<Rewrite, VirErr, NoScoper> for Bind<'_> {
+        fn visit_typ(&mut self, typ: &Typ) -> Result<Typ, VirErr> {
+            Ok(typ.clone())
+        }
+
+        fn visit_pattern(&mut self, pattern: &Pattern) -> Result<Pattern, VirErr> {
+            Ok(pattern.clone())
+        }
+
+        fn visit_stmt(&mut self, stmt: &Stmt) -> Result<Vec<Stmt>, VirErr> {
+            Ok(vec![self.visit_stmt_rec(stmt)?])
+        }
+
+        fn visit_expr(&mut self, value: &Expr) -> Result<Expr, VirErr> {
+            // Nested closures bind their own views from lexical names at entry.
+            // Construction observes the parent's values via worker_capture_place.
+            if matches!(value.x, ExprX::NonSpecClosure { .. }) {
+                return Ok(value.clone());
+            }
+            if matches!(value.x, ExprX::Var(_) | ExprX::UnaryOpr(UnaryOpr::Field(_), _))
+                && let Some(input) = self.find(paths::expr(value, &value.typ), &value.typ)
+            {
+                return Ok(SpannedTyped::new(
+                    &value.span,
+                    &value.typ,
+                    ExprX::Var(input.name.clone()),
+                ));
+            }
+            self.visit_expr_rec(value)
+        }
+
+        fn visit_place(&mut self, place: &Place) -> Result<Place, VirErr> {
+            if let Some(input) = self.find(paths::place(place, &place.typ), &place.typ) {
+                return Ok(SpannedTyped::new(
+                    &place.span,
+                    &place.typ,
+                    PlaceX::Local(input.name.clone()),
+                ));
+            }
+            self.visit_place_rec(place)
+        }
+    }
+
+    Bind(inputs).visit_expr(body)
 }
